@@ -21,10 +21,14 @@ inverse.
   `Matrix.isHermitian_pinv_mul`: the four Penrose conditions.
 * `Matrix.eq_pinv_of_penrose`: the Penrose conditions characterize `pinv A`.
 * `Matrix.IsHermitian.pinv_eq_hermitianPinv`: both definitions agree on Hermitian matrices.
+* `Matrix.PosSemidef.fromBlocks₂₂_iff_hermitianPinv`: Albert's criterion for positive
+  semidefiniteness of a block matrix in terms of the pseudo-inverse.
 
 ## References
 
 * [R. Penrose, *A generalized inverse for matrices*][Penrose1955]
+* [A. Albert, *Conditions for positive and nonnegative definiteness in terms of
+  pseudoinverses*][Albert1969]
 -/
 
 @[expose] public section
@@ -142,5 +146,40 @@ lemma IsHermitian.pinv_eq_hermitianPinv {A : Matrix n n 𝕜} (hA : A.IsHermitia
   refine (eq_pinv_of_penrose hA.mul_hermitianPinv_mul hA.hermitianPinv_mul_mul ?_ ?_).symm
   · rw [IsHermitian, conjTranspose_mul, hH, hA.eq, (commute_hermitianPinv A).eq]
   · rw [IsHermitian, conjTranspose_mul, hH, hA.eq, (commute_hermitianPinv A).eq]
+
+section Albert
+
+omit [Fintype m] in
+/-- **Albert's criterion**: `[[A, B], [Bᴴ, D]]` is positive semidefinite if and only if `D` is
+positive semidefinite, `(1 - D D⁺) Bᴴ = 0`, and `A - B D⁺ Bᴴ` is positive semidefinite, where
+`D⁺` is the pseudo-inverse of `D`. -/
+theorem PosSemidef.fromBlocks₂₂_iff_hermitianPinv [Finite m] {A : Matrix m m 𝕜} {B : Matrix m n 𝕜}
+    {D : Matrix n n 𝕜} :
+    (fromBlocks A B Bᴴ D).PosSemidef ↔ D.PosSemidef ∧ (1 - D * hermitianPinv D) * Bᴴ = 0 ∧
+      (A - B * hermitianPinv D * Bᴴ).PosSemidef := by
+  rw [PosSemidef.fromBlocks₂₂_iff_exists]
+  constructor
+  · rintro ⟨hD, X, hX, hS⟩
+    have hB : B = Xᴴ * D := by
+      rw [← conjTranspose_conjTranspose B, ← hX, conjTranspose_mul, hD.isHermitian.eq]
+    have hP (Y : Matrix n m 𝕜) : D * (hermitianPinv D * (D * Y)) = D * Y := by
+      rw [← Matrix.mul_assoc, ← Matrix.mul_assoc, hD.isHermitian.mul_hermitianPinv_mul]
+    refine ⟨hD, ?_, ?_⟩
+    · rw [← hX, Matrix.sub_mul, Matrix.one_mul, Matrix.mul_assoc, hP, sub_self]
+    · convert hS using 2
+      simp only [hB, conjTranspose_mul, hD.isHermitian.eq, conjTranspose_conjTranspose,
+        Matrix.mul_assoc, hP]
+  · rintro ⟨hD, hR, hS⟩
+    have hQ (Y : Matrix n m 𝕜) :
+        hermitianPinv D * (D * (hermitianPinv D * Y)) = hermitianPinv D * Y := by
+      rw [← Matrix.mul_assoc, ← Matrix.mul_assoc, hD.isHermitian.hermitianPinv_mul_mul]
+    refine ⟨hD, hermitianPinv D * Bᴴ, ?_, ?_⟩
+    · rw [Matrix.sub_mul, Matrix.one_mul, sub_eq_zero] at hR
+      rw [← Matrix.mul_assoc, ← hR]
+    · convert hS using 2
+      simp only [conjTranspose_mul, conjTranspose_conjTranspose,
+        (isHermitian_hermitianPinv D).eq, Matrix.mul_assoc, hQ]
+
+end Albert
 
 end Matrix
