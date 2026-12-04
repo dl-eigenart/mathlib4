@@ -25,6 +25,8 @@ This module defines the Laplacian matrix of a graph, and proves some of its elem
 * `SimpleGraph.lapMatrix`: The Laplacian matrix of a simple graph, defined as the difference
   between the degree matrix and the adjacency matrix.
 * `posSemidef_lapMatrix`: The Laplacian matrix is positive semidefinite.
+* `posDef_lapMatrix_add_diagonal`: The Laplacian matrix plus a nonnegative diagonal is positive
+  definite if every vertex reaches a vertex where the diagonal is positive.
 * `card_connectedComponent_eq_finrank_ker_mulVecLin_lapMatrix`:
   The number of connected components in a graph
   is the dimension of the nullspace of its Laplacian matrix.
@@ -219,6 +221,37 @@ theorem lapMatrix_mulVec_eq_zero_iff_forall_reachable {x : V → ℝ} :
     G.lapMatrix ℝ *ᵥ x = 0 ↔ ∀ i j : V, G.Reachable i j → x i = x j := by
   rw [← (posSemidef_lapMatrix ℝ G).toLinearMap₂'_zero_iff, star_trivial,
       lapMatrix_toLinearMap₂'_apply'_eq_zero_iff_forall_reachable]
+
+variable {R} in
+/-- **Grounded Laplacian.** The Laplacian plus a nonnegative diagonal `κ` is positive definite if
+every vertex reaches a vertex where `κ` is positive. -/
+theorem posDef_lapMatrix_add_diagonal [Field R] [LinearOrder R] [IsStrictOrderedRing R]
+    [StarRing R] [TrivialStar R] {κ : V → R} (hκ : ∀ i, 0 ≤ κ i)
+    (hreach : ∀ i, ∃ j, G.Reachable i j ∧ 0 < κ j) : (G.lapMatrix R + diagonal κ).PosDef := by
+  rw [posDef_iff_dotProduct_mulVec]
+  refine ⟨(G.isHermitian_lapMatrix R).add (by simp [IsHermitian]), fun x hx => ?_⟩
+  have h1 : 0 ≤ x ⬝ᵥ G.lapMatrix R *ᵥ x := by
+    simpa using (posSemidef_lapMatrix R G).dotProduct_mulVec_nonneg x
+  have h2 : x ⬝ᵥ diagonal κ *ᵥ x = ∑ i, κ i * x i ^ 2 :=
+    Finset.sum_congr rfl fun i _ => by simp only [mulVec_diagonal]; ring
+  have h2nn : 0 ≤ ∑ i, κ i * x i ^ 2 := sum_nonneg fun i _ => mul_nonneg (hκ i) (sq_nonneg _)
+  rw [star_trivial, add_mulVec, dotProduct_add, h2]
+  by_contra hle
+  have hc := (lapMatrix_toLinearMap₂'_apply'_eq_zero_iff_forall_reachable R G x).mp
+    (by rw [toLinearMap₂'_apply']; linarith)
+  refine hx (funext fun i => ?_)
+  obtain ⟨j, hij, hj⟩ := hreach i
+  have := (sum_eq_zero_iff_of_nonneg fun i _ => mul_nonneg (hκ i) (sq_nonneg (x i))).mp
+    (by linarith) j (mem_univ _)
+  rw [Pi.zero_apply, hc i j hij]
+  simpa [hj.ne'] using this
+
+variable {R G} in
+/-- For a connected graph it suffices that `κ` is positive at one vertex. -/
+theorem Connected.posDef_lapMatrix_add_diagonal [Field R] [LinearOrder R] [IsStrictOrderedRing R]
+    [StarRing R] [TrivialStar R] (hG : G.Connected) {κ : V → R} (hκ : ∀ i, 0 ≤ κ i) {i₀ : V}
+    (hi₀ : 0 < κ i₀) : (G.lapMatrix R + diagonal κ).PosDef :=
+  G.posDef_lapMatrix_add_diagonal hκ fun i => ⟨i₀, hG.preconnected i i₀, hi₀⟩
 
 section
 
