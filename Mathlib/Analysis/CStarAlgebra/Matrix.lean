@@ -283,6 +283,17 @@ def instL2OpNormedSpace : NormedSpace 𝕜 (Matrix m n 𝕜) where
 
 scoped[Matrix.Norms.L2Operator] attribute [instance] Matrix.instL2OpNormedSpace
 
+/-- The real normed space structure on `Matrix m n 𝕜` for the `L²` operator norm, obtained by
+restricting scalars from `𝕜`. It is needed for Bochner integrals of matrix-valued functions. -/
+@[instance_reducible]
+def instL2OpNormedSpaceReal : NormedSpace ℝ (Matrix m n 𝕜) where
+  norm_smul_le r x := by
+    rw [RCLike.real_smul_eq_coe_smul (K := 𝕜) r x]
+    simpa [RCLike.norm_ofReal] using
+      (norm_smul_le (r : 𝕜) x : ‖(r : 𝕜) • x‖ ≤ ‖(r : 𝕜)‖ * ‖x‖)
+
+scoped[Matrix.Norms.L2Operator] attribute [instance] Matrix.instL2OpNormedSpaceReal
+
 /-- The normed ring structure on `Matrix n n 𝕜` arising from the operator norm given by the
 identification with (continuous) linear endomorphisms of `EuclideanSpace 𝕜 n`. -/
 @[instance_reducible]
