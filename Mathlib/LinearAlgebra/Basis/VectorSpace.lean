@@ -301,6 +301,18 @@ theorem LinearMap.exists_extend_of_notMem {p : Submodule K V} {v : V} (f : p →
   · have := LinearPMap.supSpanSingleton_apply_self ⟨p, f⟩ y hv
     simpa using! congr($hg _).trans this
 
+/-- Over a division ring, a linear map `g` factors through `f` if the kernel of `f` is contained in
+the kernel of `g`. -/
+theorem LinearMap.exists_comp_eq_of_ker_le {W : Type*} [AddCommGroup W] [Module K W]
+    {f : V →ₗ[K] V'} {g : V →ₗ[K] W} (h : ker f ≤ ker g) : ∃ e : V' →ₗ[K] W, e ∘ₗ f = g := by
+  obtain ⟨q, hq⟩ := (ker f).exists_isCompl
+  obtain ⟨l, hl⟩ := (f ∘ₗ q.subtype).exists_leftInverse_of_injective <| by
+    rw [ker_comp, ← Submodule.disjoint_iff_comap_eq_bot]
+    exact hq.disjoint.symm
+  refine ⟨g ∘ₗ q.subtype ∘ₗ l, LinearMap.ext fun x => ?_⟩
+  obtain ⟨y, hy, z, hz, rfl⟩ := Submodule.mem_sup.mp (hq.sup_eq_top ▸ Submodule.mem_top (x := x))
+  simp [mem_ker.mp hy, mem_ker.mp (h hy), show l (f z) = ⟨z, hz⟩ by simpa using congr($hl ⟨z, hz⟩)]
+
 open Submodule LinearMap
 
 theorem Submodule.exists_le_ker_of_notMem {p : Submodule K V} {v : V} (hv : v ∉ p) :
