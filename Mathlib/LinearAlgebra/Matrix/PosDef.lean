@@ -417,6 +417,21 @@ theorem toLinearMap₂'_zero_iff [StarOrderedRing R'] [IsProperStar R'] [Decidab
     Matrix.toLinearMap₂' R' A (star x) x = 0 ↔ A *ᵥ x = 0 := by
   simpa only [toLinearMap₂'_apply'] using hA.dotProduct_mulVec_zero_iff
 
+omit [Fintype n] [Fintype m] in
+/-- A block-diagonal matrix with positive semidefinite blocks is positive semidefinite. -/
+theorem fromBlocks_zero [Finite m] [Finite n] [StarOrderedRing R'] {A : Matrix m m R'}
+    {D : Matrix n n R'} (hA : A.PosSemidef) (hD : D.PosSemidef) :
+    (fromBlocks A 0 0 D).PosSemidef := by
+  have := Fintype.ofFinite m
+  have := Fintype.ofFinite n
+  rw [posSemidef_iff_dotProduct_mulVec]
+  refine ⟨isHermitian_fromBlocks_iff.mpr ⟨hA.isHermitian, by simp, by simp, hD.isHermitian⟩,
+    fun x => ?_⟩
+  rw [fromBlocks_mulVec, dotProduct_block]
+  simpa [Function.comp_def, Pi.star_def] using
+    add_nonneg (hA.dotProduct_mulVec_nonneg (x ∘ Sum.inl))
+      (hD.dotProduct_mulVec_nonneg (x ∘ Sum.inr))
+
 end PosSemidef
 
 omit [Fintype n] in
@@ -760,6 +775,75 @@ lemma finite_setOfPred_dotProduct_mulVec_le {A : Matrix n n ℤ} (hA : A.PosDef)
   exact Int.le_self_sq _
 
 end PosDef
+
+section GeneralizedSchurComplement
+
+variable {K : Type*} [Field K] [StarRing K] [PartialOrder K] [StarOrderedRing K] [IsProperStar K]
+
+omit [Fintype m] in
+/-- **Generalized Schur complement** (Albert): the block matrix `[[A, B], [Bᴴ, D]]` is positive
+semidefinite if and only if `D` is positive semidefinite, `Bᴴ = D * X` for some `X`, and
+`A - Xᴴ * D * X` is positive semidefinite. Unlike `Matrix.PosDef.fromBlocks₂₂`, `D` need not be
+invertible. -/
+theorem PosSemidef.fromBlocks₂₂_iff_exists [Finite m] {A : Matrix m m K} {B : Matrix m n K}
+    {D : Matrix n n K} :
+    (fromBlocks A B Bᴴ D).PosSemidef ↔
+      D.PosSemidef ∧ ∃ X : Matrix n m K, D * X = Bᴴ ∧ (A - Xᴴ * D * X).PosSemidef := by
+  classical
+  have := Fintype.ofFinite m
+  constructor
+  · intro hM
+    have hD : D.PosSemidef := by
+      have e : (fromBlocks A B Bᴴ D).submatrix Sum.inr Sum.inr = D := by ext; simp
+      simpa [e] using hM.submatrix (Sum.inr : n → m ⊕ n)
+    have hBD : LinearMap.ker D.mulVecLin ≤ LinearMap.ker B.mulVecLin := fun v hv => by
+      simp only [LinearMap.mem_ker, mulVecLin_apply] at hv ⊢
+      have h0 : star (Sum.elim 0 v) ⬝ᵥ fromBlocks A B Bᴴ D *ᵥ Sum.elim 0 v = 0 := by
+        simp [star_sumElim, fromBlocks_mulVec, sumElim_dotProduct_sumElim, hv]
+      have := hM.dotProduct_mulVec_zero_iff.mp h0
+      rw [fromBlocks_mulVec] at this
+      ext i
+      simpa using congrFun this (Sum.inl i)
+    obtain ⟨e, he⟩ := LinearMap.exists_comp_eq_of_ker_le hBD
+    obtain ⟨Y, hY⟩ : ∃ Y : Matrix m n K, Y * D = B := ⟨LinearMap.toMatrix' e, by
+      simpa [LinearMap.toMatrix'_comp, Matrix.toMatrix'_mulVecLin] using
+        congrArg LinearMap.toMatrix' he⟩
+    refine ⟨hD, Yᴴ, ?_, ?_⟩
+    · rw [← hY, conjTranspose_mul, hD.isHermitian.eq]
+    · have hP := hM.conjTranspose_mul_mul_same
+        (fromBlocks (1 : Matrix m m K) 0 (-Yᴴ) (1 : Matrix n n K))
+      have e : (fromBlocks 1 0 (-Yᴴ) 1)ᴴ * fromBlocks A B Bᴴ D * fromBlocks 1 0 (-Yᴴ) 1 =
+          fromBlocks (A - Y * D * Yᴴ) 0 0 D := by
+        rw [← hY]
+        simp [fromBlocks_conjTranspose, fromBlocks_multiply, conjTranspose_mul,
+          hD.isHermitian.eq, Matrix.mul_assoc, sub_eq_add_neg]
+      rw [e] at hP
+      have e2 : (fromBlocks (A - Y * D * Yᴴ) 0 0 D).submatrix Sum.inl Sum.inl =
+          A - Y * D * Yᴴ := by ext; simp
+      simpa [e2] using hP.submatrix (Sum.inl : m → m ⊕ n)
+  · rintro ⟨hD, X, hX, hS⟩
+    have e : fromBlocks A B Bᴴ D =
+        (fromBlocks 1 0 X 1)ᴴ * fromBlocks (A - Xᴴ * D * X) 0 0 D * fromBlocks 1 0 X 1 := by
+      have hB : B = Xᴴ * D := by
+        rw [← conjTranspose_conjTranspose B, ← hX, conjTranspose_mul, hD.isHermitian.eq]
+      subst hB
+      simp [fromBlocks_conjTranspose, fromBlocks_multiply, Matrix.mul_assoc, hD.isHermitian.eq]
+    rw [e]
+    exact (hS.fromBlocks_zero hD).conjTranspose_mul_mul_same _
+
+omit [Fintype n] in
+/-- **Generalized Schur complement** (Albert), with the roles of the diagonal blocks exchanged:
+`[[A, B], [Bᴴ, D]]` is positive semidefinite if and only if `A` is positive semidefinite,
+`B = A * X` for some `X`, and `D - Xᴴ * A * X` is positive semidefinite. -/
+theorem PosSemidef.fromBlocks₁₁_iff_exists [Finite n] {A : Matrix m m K} {B : Matrix m n K}
+    {D : Matrix n n K} :
+    (fromBlocks A B Bᴴ D).PosSemidef ↔
+      A.PosSemidef ∧ ∃ X : Matrix m n K, A * X = B ∧ (D - Xᴴ * A * X).PosSemidef := by
+  rw [← posSemidef_submatrix_equiv (Equiv.sumComm n m), Equiv.sumComm_apply,
+    fromBlocks_submatrix_sum_swap_sum_swap]
+  simpa using PosSemidef.fromBlocks₂₂_iff_exists (A := D) (B := Bᴴ) (D := A)
+
+end GeneralizedSchurComplement
 
 end Matrix
 
